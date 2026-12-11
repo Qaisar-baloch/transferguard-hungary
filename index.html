@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TransferGuard Hungary · WFEO Challenge 3</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1524;--panel:#132337;--text:#f4f8fc;--muted:#c0ccda;--line:#42536a;--accent:#65e8c9;--warn:#ffd78b}
+*{box-sizing:border-box}[hidden]{display:none!important}body{background:radial-gradient(ellipse at top,#193c4e,var(--bg) 42%);color:var(--text);font:16px/1.5 system-ui,sans-serif;margin:0}main{max-width:1130px;width:94%;margin:auto;padding:28px 0 42px}h1{font-size:clamp(34px,7vw,72px);line-height:1.04;margin:7px 0 10px}h2,h3{margin:0 0 8px}p{margin:6px 0 12px}.lead{max-width:69ch}.tag{color:var(--accent);font-weight:750;font-size:.88rem;letter-spacing:.08em}.muted{color:var(--muted)}a{color:var(--accent)}a:hover{text-decoration:none}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px;margin-top:12px}.switch{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}.cols{display:grid;grid-template-columns:1fr 1.28fr;gap:12px}.fields,.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.three{grid-template-columns:repeat(3,minmax(0,1fr))}label{display:flex;flex-direction:column;min-width:0;font-size:.92rem}label input,label select{margin-top:5px;width:100%;min-width:0}input,select,button{background:#0d192a;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:8px;font:inherit;min-height:40px}button{cursor:pointer}button.primary,button[aria-pressed=true]{background:var(--accent);color:#082126;font-weight:750}button:disabled,select:disabled{opacity:.6;cursor:not-allowed}:focus-visible{outline:2px solid white;outline-offset:3px}input[readonly]{opacity:.75}.status{min-height:24px;color:var(--muted)}.warning{color:var(--warn)}.title{color:var(--accent);font-size:clamp(21px,4vw,36px);font-weight:800}.title.warning{color:var(--warn)}.metric{border:1px solid var(--line);border-radius:8px;padding:10px}.metric b{display:block;color:var(--accent);font-size:1.5rem}.table{width:100%;border-collapse:collapse;font-size:.9rem;margin:12px 0}th,td{text-align:left;padding:7px 4px;border-bottom:1px solid var(--line)}summary{cursor:pointer;font-weight:700}li{margin:5px 0}footer{margin-top:16px;font-size:.88rem}.block{display:block;margin:10px 0}@media(max-width:750px){.cols,.three{grid-template-columns:1fr}}@media(max-width:350px){.fields,.metrics{grid-template-columns:1fr}}
+</style>
+</head>
+<body><main>
+<header><div class="tag">WFEO CHALLENGE 3 · DISPATCH DECISION SUPPORT</div><h1>TransferGuard Hungary</h1><p class="lead muted">Compare leaving on schedule with a short hold. Use a published Hungarian timetable or load another operator’s GTFS schedule. The dispatcher stays in control.</p></header>
+<noscript><p>JavaScript is required. Open this file in a current desktop browser, not a document preview.</p></noscript>
+<section class="panel" aria-labelledby="data-heading">
+<h2 id="data-heading">1. Choose a timetable</h2>
+<div class="switch"><button id="demo" aria-pressed="true" type="button">Dunaújváros replay</button><button id="custom" aria-pressed="false" type="button">Manual timetable</button><button id="import" aria-pressed="false" type="button">Import GTFS ZIP</button></div>
+<p id="source" class="muted"></p>
+<div id="import-panel" hidden>
+<p>Download a static schedule from <a href="https://bkk.hu/bkk-partnerek/egyeb/gtfs-menetrendi-adatok-programozoknak" target="_blank" rel="noopener">BKK (Budapest)</a>, <a href="https://mvkzrt.hu/menetrend/menetrendek" target="_blank" rel="noopener">MVK (Miskolc)</a> or <a href="https://gtfs.kti.hu/public-gtfs/volanbusz_gtfs.zip" target="_blank" rel="noopener">KTI / Volánbusz</a>, then select the ZIP here. MÁV also has an <a href="https://www.mavcsoport.hu/node/17259" target="_blank" rel="noopener">official rail/bus GTFS request form</a>. Files stay on this device.</p>
+<label>GTFS archive <input id="feed" type="file" accept=".zip,application/zip"></label>
+<p id="feedstatus" class="status" role="status"></p>
+<div class="fields three">
+<label>Find stop by name or ID <input id="q" placeholder="e.g. Astoria or Búza tér"></label>
+<label>Stop or grouped station <select id="station"></select></label>
+<label>GTFS service date <input id="date" type="date"></label>
+<label>Search from (local time) <input id="from" value="20:00" placeholder="HH:MM"></label>
+</div>
+<button id="search" class="block" type="button" disabled>Find scheduled trips</button>
+<div class="fields three">
+<label>Feeder arrival <select id="feeder"></select></label>
+<label>Connecting departure <select id="connector"></select></label>
+<label>Riders’ downstream stop <select id="dest"></select></label>
+</div>
+<button id="suggest" class="block" type="button" disabled>Choose an example connection</button>
+<button id="apply" class="block primary" type="button" disabled>Use selected connection</button>
+<small>Feeder window: two hours from search time. Connecting and fallback trips: up to six hours. Select a service date covered by the feed; after-midnight times may belong to the previous service date (for example 24:30).</small>
+</div>
+</section>
+<div class="cols">
+<section class="panel">
+<h2>2. Set scenario inputs</h2>
+<div id="presetbar" class="switch"><button id="reset" type="button">Reset replay</button><button id="longer" type="button">Longer walk</button><button id="stale" type="button">Stale estimate</button></div>
+<div class="fields">
+<label>Scheduled feeder arrival <input id="arrival"></label>
+<label>Scheduled connector departure <input id="dep"></label>
+<label>Later departures, same destination <input id="later" placeholder="22:59, 23:19"></label>
+<label>Delay estimate (minutes) <input id="delay" type="number" min="-60" max="360" step="any"></label>
+<label>Transfer walk (minutes) <input id="walk" type="number" min="0" max="60" step="any"></label>
+<label>Boarding buffer (minutes) <input id="buffer" type="number" min="0" max="20" step="any"></label>
+<label>Transferring riders <input id="riders" type="number" min="0" max="1500" step="1"></label>
+<label>Through riders <input id="aboard" type="number" min="0" max="1500" step="1"></label>
+<label>Maximum hold (whole minutes) <input id="cap" type="number" min="0" max="30" step="1"></label>
+<label>Estimate age (minutes) <input id="age" type="number" min="0" max="720" step="any"></label>
+</div>
+<p class="muted">Delays, walking times, hold caps and rider counts are assumptions unless supplied and validated by an operator. For times after midnight use hours above 23, e.g. 24:15.</p>
+</section>
+<section class="panel" aria-labelledby="out-heading">
+<h2 id="out-heading">3. Review the decision</h2><div id="output" aria-live="polite">
+<div id="rec" class="title"></div><p id="reason"></p><p id="timeline" class="muted"></p>
+<div class="metrics"><div class="metric"><b id="saved">—</b>Passenger-minutes saved</div><div class="metric"><b id="rescued">—</b>Missed transfers avoided</div></div>
+<table class="table"><thead><tr><th>Decision</th><th>Missed transfers</th><th>Passenger-minutes</th></tr></thead><tbody id="comparison"></tbody></table>
+<h3>What if conditions change?</h3>
+<ul id="stress"></ul>
+<small>All results are relative to the published connector departure. Through riders accrue hold time; transferring riders accrue time until the modeled departure. No emissions or operational savings are claimed.</small>
+</div>
+</section>
+</div>
+<details class="panel" id="eta"><summary>Optional local ETA model</summary>
+<p>Fit a small linear regression on chronological pairs of upstream delay and final delay for one comparable route and direction. The last quarter is held out and compared with keeping the upstream delay unchanged. No historical records are fetched. The sample below is synthetic and for demonstration only.</p>
+<label>Delay-history CSV (columns: upstream_delay_min, arrival_delay_min) <input id="history" type="file" accept=".csv,text/csv"></label>
+<label>Current upstream delay (minutes) <input id="upstream" type="number" step="any" value="8"></label>
+<div class="switch"><button id="sample" type="button">Train on synthetic sample</button><button id="predict" type="button" disabled>Apply estimate to scenario</button></div>
+<p id="model" class="status" role="status"></p>
+<small>Disabled if the model fails to beat the baseline, the input falls outside the training range or the estimate is stale. The validation does not establish operational accuracy.</small>
+</details>
+<details class="panel"><summary>Coverage, safeguards and data attribution</summary>
+<ul><li>The built-in replay uses the published MÁV workday timetable: <a href="https://helyimenetrend.mavcsoport.hu/hu/menetrendek/helyi-jaratok/dunaujvaros?c=3115&amp;d=0&amp;l=671&amp;n=12&amp;r=252017&amp;s=4004&amp;v=1857">route 18 at 22:30</a>, <a href="https://helyimenetrend.mavcsoport.hu/hu/menetrendek/helyi-jaratok/dunaujvaros?c=3115&amp;d=0&amp;l=677&amp;n=9&amp;r=184114&amp;s=4004&amp;v=1295">route 40 at 22:39</a> and <a href="https://helyimenetrend.mavcsoport.hu/hu/menetrendek/helyi-jaratok/dunaujvaros?c=3115&amp;d=0&amp;l=677&amp;n=9&amp;r=184115&amp;s=4004&amp;v=1295">route 40 at 22:59</a>. The events and results shown are modeled.</li>
+<li>Imported data are one feed at a time. GTFS parent stations are grouped when provided. Without a common station ID, use a verified manual transfer instead of assuming nearby stops are interchangeable.</li>
+<li>Frequency-based service, live data, cross-feed matching, last-minute cancellations and downstream delay propagation are not implemented. A later departure must serve the selected downstream stop on the same route and compatible direction.</li>
+<li>Never dispatch a hold automatically from this prototype. Confirm passenger needs, schedule constraints and boarding/accessibility arrangements with the operator.</li></ul></details>
+<footer class="muted">Software-only prototype · Browser-local · No API key, location tracking or passenger identities.</footer>
+</main><script>
+/* TransferGuard decision engine: times are seconds from the GTFS service day. */
+(function(g){
+ 'use strict';
+ function solve(s){
+  const values=['arrival','departure','delay','walk','buffer','cap','age','riders','aboard'];
+  if(values.some(k=>!Number.isFinite(s[k]))||['walk','buffer','cap','age','riders','aboard'].some(k=>s[k]<0)||![s.riders,s.aboard].every(Number.isInteger))throw Error('Check the scenario inputs.');
+  const alternatives=[...new Set((s.alternatives||[]).filter(t=>Number.isFinite(t)&&t>s.departure))].sort((a,b)=>a-b);
+  const ready=s.arrival+(s.delay+s.walk+s.buffer)*60;
+  const waitUntil=alternatives.find(x=>x>=ready);
+  const hold=Math.max(0,Math.ceil((ready-s.departure)/60));
+  const usableHold=hold>0&&hold<=s.cap&&(!alternatives.length||s.departure+hold*60<alternatives[0]);
+  const outcome=h=>{
+   const catches=ready<=s.departure+h*60;
+   const missed=catches?0:s.riders;
+   const total=(!missed||waitUntil!==undefined)
+      ? s.aboard*h+s.riders*(catches?h:waitUntil===undefined?0:(waitUntil-s.departure)/60) : null;
+   return {hold:h,missed,total};
+  };
+  const base=outcome(0), proposed=usableHold?outcome(hold):null;
+  let kind, reason;
+  if(s.age>5){kind='verify';reason='The arrival estimate is older than five minutes. Confirm it before acting. The comparison uses the last available estimate.';}
+  else if(!s.riders){kind='depart';reason='There are no transferring riders in this scenario.';}
+  else if(!base.missed){kind='depart';reason='The group can make the scheduled departure.';}
+  else if(base.total===null){kind='verify';reason='No later trip in this timetable window was verified to serve the destination. Check with dispatch.';}
+  else if(!proposed){kind='depart';reason='The needed hold is outside the configured limit or would overlap the next departure.';}
+  else if(proposed.total>=base.total){kind='depart';reason='A hold would not reduce total passenger delay in this scenario.';}
+  else{kind='hold';reason='The modeled benefit to transferring riders exceeds the delay to onboard riders.';}
+  return {ready,hold,base,proposed,kind,reason,
+    saved:kind==='verify'?null:kind==='hold'?base.total-proposed.total:0,
+    rescued:kind==='verify'?null:kind==='hold'?base.missed:0, fallback:waitUntil};
+ }
+ function time(s){
+  const m=/^(\d{1,2}):([0-5]\d)(?::([0-5]\d))?$/.exec(String(s||'').trim());
+  return m&&Number(m[1])<=47 ? Number(m[1])*3600+Number(m[2])*60+Number(m[3]||0):null;
+ }
+ function fmt(t){
+  if(t===undefined||t===null)return '—';
+  const p=Math.floor((t%86400+86400)%86400),h=Math.floor(p/3600),m=Math.floor(p%3600/60),sec=p%60,d=Math.floor(t/86400);
+  const z=x=>String(x).padStart(2,'0');
+  return z(h)+':'+z(m)+(sec?':'+z(sec):'')+(d?' ('+(d>0?'+':'')+d+' day)':'');
+ }
+ /* Fit a small linear model that predicts final delay from an upstream delay.
+    Input must already be chronological and cover one comparable route/direction. */
+ function fitETA(rows){
+  if(rows.length<12)throw Error('Supply at least 12 chronological observations.');
+  const cut=Math.floor(rows.length*.75), train=rows.slice(0,cut), test=rows.slice(cut);
+  const avg=(r,i)=>r.reduce((n,x)=>n+x[i],0)/r.length, x=avg(train,0), y=avg(train,1);
+  const variance=train.reduce((n,r)=>n+(r[0]-x)**2,0);
+  if(!variance)throw Error('Training observations need different upstream delays.');
+  const slope=train.reduce((n,r)=>n+(r[0]-x)*(r[1]-y),0)/variance, intercept=y-slope*x;
+  const predict=v=>intercept+slope*v;
+  const mae=f=>test.reduce((n,[v,target])=>n+Math.abs(f(v)-target),0)/test.length;
+  return {predict,mae:mae(predict),baseline:mae(v=>v),test:test.length,
+    min:Math.min(...train.map(r=>r[0])),max:Math.max(...train.map(r=>r[0]))};
+ }
+ g.TG={solve,time,fmt,fitETA};
+ if(typeof module!=='undefined')module.exports=g.TG;
+})(globalThis);
+
+
+/* Minimal dependency-free GTFS reader. No network calls; files stay in browser. */
+(function(g){
+ 'use strict';
+ const {time,fmt}=g.TG;
+ const caps={zip:160*1024**2, output:700*1024**2, entries:2048};
+ function csv(text,fn){
+  let row=[],field='',q=false,header=null;
+  text=text.replace(/^\uFEFF/,'');
+  const flush=()=>{row.push(field);field='';if(!header)header=row;else if(row.some(x=>x!==''))fn(row,header);row=[];};
+  for(let i=0;i<text.length;i++){
+   const c=text[i];
+   if(q){if(c==='"'&&text[i+1]==='"'){field+='"';i++;}else if(c==='"')q=false;else field+=c;}
+   else if(c==='"'&&!field)q=true;
+   else if(c===','){row.push(field);field='';}
+   else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;flush();}
+   else field+=c;
+  }
+  if(q)throw Error('Unclosed quote in a CSV file.');
+  if(row.length||field)flush();
+  return header||[];
+ }
+ function records(text,fields,fn){
+  let ix;
+  return csv(text,(r,h)=>{ix??=fields.map(k=>h.indexOf(k));fn(ix.map(i=>i<0?'':(r[i]||'')));});
+ }
+ async function zipOpen(buffer){
+  if(buffer.byteLength>caps.zip)throw Error('Feed exceeds the prototype limit (160 MiB). Try a smaller operator feed.');
+  const v=new DataView(buffer), n=v.byteLength, d=new TextDecoder();
+  const ok=(p,k)=>p>=0&&k>=0&&p+k<=n;
+  const u=(p)=>v.getUint16(p,true), w=(p)=>v.getUint32(p,true);
+  let e=n-22;
+  for(;e>=Math.max(0,n-65557);e--)if(w(e)===0x06054b50&&e+22+u(e+20)===n)break;
+  if(e<Math.max(0,n-65557))throw Error('This is not a supported GTFS ZIP.');
+  const count=u(e+10), end=w(e+16)+w(e+12);
+  if(!count||count>caps.entries||u(e+4)||u(e+6)||count!==u(e+8)||end>e)throw Error('Split, ZIP64 or oversized ZIP directory is not supported.');
+  const map=new Map();
+  let total=0,p=w(e+16);
+  for(let i=0;i<count;i++){
+   if(!ok(p,46)||p+46>end||w(p)!==0x02014b50)throw Error('Incomplete ZIP directory.');
+   const name=u(p+28), span=46+name+u(p+30)+u(p+32);
+   if(p+span>end)throw Error('Incomplete ZIP entry.');
+   const file=d.decode(new Uint8Array(buffer,p+46,name)).split('/').pop().toLowerCase();
+   if(['stops.txt','trips.txt','routes.txt','stop_times.txt','calendar.txt','calendar_dates.txt','frequencies.txt','feed_info.txt'].includes(file)){
+    if(map.has(file))throw Error('Duplicate GTFS table: '+file);
+    if(u(p+8)&1)throw Error('Encrypted archives are not supported.');
+    const item={method:u(p+10),comp:w(p+20),size:w(p+24),at:w(p+42)};
+    total+=item.size;if(total>caps.output)throw Error('Uncompressed feed exceeds 700 MiB.');
+    map.set(file,item);
+   }
+   p+=span;
+  }
+  async function* chunks(file){
+   if(!map.has(file))return;
+   const {at,comp,method,size}=map.get(file);
+   if(!ok(at,30)||w(at)!==0x04034b50)throw Error('Invalid local ZIP entry.');
+   const off=at+30+u(at+26)+u(at+28);
+   if(!ok(off,comp))throw Error('Truncated ZIP entry.');
+   const b=new Uint8Array(buffer,off,comp), decoder=new TextDecoder();
+   if(method===0){
+    if(comp!==size)throw Error('Invalid stored ZIP length.');
+    for(let i=0;i<b.length;i+=65536)yield decoder.decode(b.subarray(i,i+65536),{stream:true});
+    yield decoder.decode();return;
+   }
+   if(method!==8||typeof DecompressionStream==='undefined')throw Error('Open in a current Edge or Chrome for ZIP import.');
+   const read=new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+   let actual=0,done=false;
+   try{
+    while(!done){
+     const result=await read.read();done=result.done;if(done)break;
+     actual+=result.value.byteLength;if(actual>size)throw Error('Invalid decompressed length.');
+     yield decoder.decode(result.value,{stream:true});
+    }
+    if(actual!==size)throw Error('Incomplete decompressed table.');
+    yield decoder.decode();
+   }finally{if(!done)await read.cancel().catch(()=>{});}
+  }
+  return {has:file=>map.has(file), chunks, async text(file){
+   const parts=[];for await(const part of chunks(file))parts.push(part);return parts.join('');
+  }};
+ }
+ // The large stop_times table is scanned in bounded chunks (twice per query).
+ async function streamRecords(chunks,fields,fn,onHeader){
+  let pending='', quoted='', indexes=null;
+  function line(l){
+   l=l.replace(/\r$/,'');
+   if(!l&&!quoted)return;
+   if(quoted||l.includes('"')){
+    quoted+=(quoted?'\n':'')+l;
+    if((quoted.match(/"/g)?.length||0)%2)return;
+    const merged=quoted;quoted='';
+    let parsed;
+    csv('_\n'+merged,r=>{parsed=r;});
+    if(!parsed)return;l=parsed;
+   }else l=l.split(',');
+   if(!indexes){l[0]=l[0]?.replace(/^\uFEFF/,'');onHeader(l);indexes=fields.map(k=>l.indexOf(k));}
+   else fn(indexes.map(i=>i<0?'':(l[i]||'')));
+  }
+  for await(const part of chunks){
+   pending+=part;const lines=pending.split('\n');pending=lines.pop();
+   for(const l of lines)line(l);
+   if(pending.length+quoted.length>1048576)throw Error('Unexpectedly long GTFS CSV row.');
+  }
+  if(pending)line(pending);
+  if(quoted)throw Error('Unclosed quote in a GTFS CSV row.');
+  if(!indexes)onHeader([]);
+ }
+ const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const dow=date=>((new Date(date+'T12:00:00Z').getUTCDay()+6)%7);
+ function validDate(date){const d=new Date(date+'T12:00:00Z');return /^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(+d)&&d.toISOString().slice(0,10)===date;}
+ async function feedOpen(file){
+  if(file.size>caps.zip)throw Error('Feed exceeds 160 MiB.');
+  const z=await zipOpen(await file.arrayBuffer());
+  const requireFields=(header,needed,table)=>{if(needed.some(k=>!header.includes(k)))throw Error('Missing required fields in '+table);};
+  for(const name of ['stops.txt','trips.txt','routes.txt','stop_times.txt'])if(!z.has(name))throw Error('Missing '+name+' in the feed.');
+  if(!z.has('calendar.txt')&&!z.has('calendar_dates.txt'))throw Error('No GTFS service calendar found.');
+  const stops=new Map(),groups=new Map(), trips=new Map(),routes=new Map(), calendars=new Map(),exceptions=new Map(),freq=new Set();
+  requireFields(records(await z.text('stops.txt'),['stop_id','stop_name','parent_station'],([id,name,parent])=>{if(id)stops.set(id,{id,name:name||id,parent});}),['stop_id','stop_name'],'stops.txt');
+  for(const item of stops.values()){const id=item.parent&&stops.has(item.parent)?item.parent:item.id;item.hub=id; if(!groups.has(id))groups.set(id,{id,name:stops.get(id).name,ids:new Set()});groups.get(id).ids.add(item.id);}
+  requireFields(records(await z.text('trips.txt'),['trip_id','route_id','service_id','trip_headsign','direction_id'],([id,route,service,head,dir])=>{if(id)trips.set(id,{id,route,service,head,dir});}),['trip_id','route_id','service_id'],'trips.txt');
+  records(await z.text('routes.txt'),['route_id','route_short_name','route_long_name'],([id,short,long])=>routes.set(id,short||long||id));
+  records(await z.text('calendar.txt'),['service_id','start_date','end_date','monday','tuesday','wednesday','thursday','friday','saturday','sunday'],([id,from,to,...days])=>calendars.set(id,{from,to,days}));
+  records(await z.text('calendar_dates.txt'),['service_id','date','exception_type'],([id,date,on])=>exceptions.set(date+'|'+id,on));
+  records(await z.text('frequencies.txt'),['trip_id'],([id])=>freq.add(id));
+  function active(trip,date){if(!trip||freq.has(trip.id))return false; const iso=date.replace(/-/g,''), override=exceptions.get(iso+'|'+trip.service), cal=calendars.get(trip.service); return override!==undefined ? override==='1' : !!cal&&cal.from<=iso&&iso<=cal.to&&cal.days[dow(date)]==='1';}
+  const hubLabel=id=>stops.get(id)?.name||id;
+  function search(query){
+   const parts=norm(query).trim().split(/\s+/).filter(Boolean);
+   return [...groups.values()].filter(x=>parts.every(p=>norm(x.name+' '+x.id).includes(p))).sort((a,b)=>a.name.localeCompare(b.name,'hu')).slice(0,80);
+  }
+  async function at(hub,date,start){
+   if(!validDate(date)||start===null)throw Error('Choose a valid GTFS service date and start time.');
+   const ids=groups.get(hub)?.ids;if(!ids)throw Error('Select a stop or station.');
+   const activeTrips=new Set([...trips.values()].filter(x=>active(x,date)).map(x=>x.id));
+   const hits=new Map(), candidates=new Map(), feeder=[], outbound=[];
+   const stream=()=>z.chunks('stop_times.txt');
+   const keys=['trip_id','arrival_time','departure_time','stop_id','stop_sequence','pickup_type','drop_off_type'];
+   await streamRecords(stream(),keys,([id,a,d,stop,seq,pick,drop])=>{
+    if(!ids.has(stop)||!activeTrips.has(id))return;
+    const ar=time(a),de=time(d),sequence=Number(seq); if(!seq||!Number.isFinite(sequence))return;
+    const possibleIn=ar!==null&&ar>=start&&ar<start+7200&&(!drop||drop==='0');
+    const possibleOut=de!==null&&de>=start&&de<=start+21600&&(!pick||pick==='0');
+    if(!possibleIn&&!possibleOut)return;
+    const trip=trips.get(id),item={id,trip,ar,de,seq:sequence,route:routes.get(trip.route)||trip.route,stop};
+    if(possibleIn)feeder.push(item);
+    if(possibleOut){outbound.push(item);if(!hits.has(id))hits.set(id,[]);hits.get(id).push(item);}
+   },header=>requireFields(header,keys.slice(0,5),'stop_times.txt'));
+   const inboundIds=new Set(feeder.map(x=>x.id)), firstBoards=new Map();
+   await streamRecords(stream(),keys,([id,a,d,stop,seq,pick,drop])=>{
+    if(ids.has(stop))return;
+    if(inboundIds.has(id)&&(!pick||pick==='0')&&seq&&Number.isFinite(Number(seq)))firstBoards.set(id,Math.min(firstBoards.get(id)??Infinity,Number(seq)));
+    if(!hits.has(id)||(drop&&drop!=='0'))return;
+    const destination=stops.get(stop)?.hub, sequence=Number(seq);if(!destination||!seq||!Number.isFinite(sequence))return;
+    for(const ev of hits.get(id))if(sequence>ev.seq){
+     const key=ev.id+'|'+ev.seq;if(!candidates.has(key))candidates.set(key,new Set());candidates.get(key).add(destination);
+    }
+   },header=>requireFields(header,keys.slice(0,5),'stop_times.txt'));
+   const desc=(x,t)=>fmt(t)+' · '+x.route+(x.trip.head?' → '+x.trip.head:'');
+   return {feeder:feeder.filter(x=>(firstBoards.get(x.id)??Infinity)<x.seq).sort((a,b)=>a.ar-b.ar).slice(0,500),
+    outbound:outbound.sort((a,b)=>a.de-b.de), describe:desc, hubLabel,
+    targets:x=>[...(candidates.get(x.id+'|'+x.seq)||[])],
+    alternatives:(x,dest)=>[...new Set(outbound.filter(y=>y.de>x.de&&y.id!==x.id&&y.trip.route===x.trip.route&&(!x.trip.dir||!y.trip.dir||y.trip.dir===x.trip.dir)&&(candidates.get(y.id+'|'+y.seq)||new Set()).has(dest)).map(y=>y.de))]};
+  }
+  const stamps=[...exceptions.keys()].map(x=>x.slice(0,8)).concat([...calendars.values()].flatMap(x=>[x.from,x.to])).filter(x=>/^\d{8}$/.test(x)).sort();
+  return {search,at,groupCount:groups.size,tripCount:trips.size,frequencyCount:freq.size,range:[stamps[0],stamps.at(-1)]};
+ }
+ g.TGFeed={csv,zipOpen,feedOpen,validDate};
+ if(typeof module!=='undefined') module.exports=g.TGFeed;
+})(globalThis);
+
+
+(function(){
+ 'use strict';
+ const {solve,time,fmt,fitETA}=TG, $=id=>document.getElementById(id);
+ const nums=['delay','walk','buffer','riders','aboard','cap','age'];
+ const schedule=['arrival','dep','later'];
+ let mode='demo',feed=null,picks=null,connection=null,trained=null,version=0,forecastOrigin='';
+ const demo={arrival:'22:30',dep:'22:39',later:'22:59',delay:8,walk:2,buffer:1,riders:4,aboard:12,cap:2,age:1};
+ const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Budapest',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+ const dateParts=Object.fromEntries(date.map(x=>[x.type,x.value]));$('date').value=[dateParts.year,dateParts.month,dateParts.day].join('-');
+ const set=(id,x)=>$(id).textContent=x;
+ const opt=(s,value,label)=>{const a=document.createElement('option');a.value=value;a.textContent=label;s.append(a);};
+ function empty(id,placeholder){const s=$(id);s.replaceChildren();opt(s,'',placeholder);return s;}
+ function read(){
+  const arrival=time($('arrival').value),departure=time($('dep').value),tokens=$('later').value.split(',').map(s=>s.trim()).filter(Boolean),alternatives=tokens.map(time);
+  if(arrival===null||departure===null||alternatives.some(x=>x===null||x<=departure))throw Error('Use HH:MM for times and enter only later fallback departures. For after midnight, use 24:xx.');
+  const s={arrival,departure,alternatives};
+  for(const name of nums){const el=$(name);if(!el.value.trim()||!el.checkValidity())throw Error('Check the values in Scenario inputs.');s[name]=el.valueAsNumber;}
+  return s;
+ }
+ const nice=value=>value===null?'—':Math.round(value*10)/10;
+ function tr(name,row){
+  const el=document.createElement('tr');for(const value of [name,row?.missed??'—',nice(row?.total??null)]){const td=document.createElement('td');td.textContent=value;el.append(td);}return el;
+ }
+ const summary=r=>r.kind==='hold'?'Hold '+r.hold+' min':r.kind==='depart'?'Depart on schedule':'Verify with dispatch';
+ function render(){
+  const table=$('comparison'),stress=$('stress');table.replaceChildren();stress.replaceChildren();
+  $('rec').classList.remove('warning');
+  try{
+   if(mode==='import'&&!connection)throw Error('Import a feed and apply a selected connection.');
+   const s=read(),r=solve(s);
+   set('rec',summary(r));$('rec').classList.toggle('warning',r.kind==='verify');set('reason',r.reason);
+   const est=fmt(s.arrival+s.delay*60),ready=fmt(r.ready);
+   set('timeline','Feeder estimate '+est+' · ready to board '+ready+' · next boardable fallback '+fmt(r.fallback)+(forecastOrigin?' · '+forecastOrigin:''));
+   set('saved',nice(r.saved));set('rescued',r.rescued??'—');
+   table.append(tr('Depart '+fmt(s.departure),r.base),tr(r.proposed?'Hold to '+fmt(s.departure+r.proposed.hold*60):'No feasible hold',r.proposed));
+   for(const [name,changes] of [['2 more minutes to walk',{walk:s.walk+2}],['Feeder 3 minutes later',{delay:s.delay+3}],['Arrival estimate becomes stale',{age:6}]]){
+    const test=solve({...s,...changes}),li=document.createElement('li');li.textContent=name+': '+summary(test)+(test.saved===null?'':' ('+nice(test.saved)+' passenger-minutes saved)');stress.append(li);
+   }
+  }catch(error){set('rec','Awaiting inputs');set('reason',error.message);for(const id of ['saved','rescued','timeline'])set(id,id==='timeline'?'':'—');}
+  modelStatus();
+ }
+ function reset(){for(const [id,value] of Object.entries(demo))$(id).value=value;forecastOrigin='';render();}
+ function select(modeName){
+  mode=modeName;connection=null;forecastOrigin='';
+  for(const id of ['demo','custom','import'])$(id).setAttribute('aria-pressed',String(id===mode));
+  $('import-panel').hidden=mode!=='import';$('presetbar').hidden=mode!=='demo';
+  for(const id of schedule)$(id).readOnly=mode!=='custom';
+  if(mode==='demo'){set('source','MÁV weekday timetable · route 18 → route 40, central bus station to Hun utca, Tesco. All delay and demand inputs are simulated.');reset();}
+  if(mode==='custom'){set('source','Enter any Hungarian station timetable manually. Verify the onward stops and day of service yourself.');render();}
+  if(mode==='import'){set('source','Static GTFS mode · no live vehicle estimates. Import a local operator archive and select a connection.');render();}
+ }
+ function searchStops(){
+  const s=empty('station','Select a station');
+  if(feed)for(const x of feed.search($('q').value))opt(s,x.id,x.name+' ['+x.id+']');
+  $('search').disabled=!feed;
+ }
+ function invalidate(){
+  picks=null;version++;for(const id of ['feeder','connector','dest'])empty(id,'Search for trips first');$('apply').disabled=true;$('suggest').disabled=true;
+ }
+ async function loadFeed(){
+  const f=$('feed').files[0];if(!f)return;
+  invalidate();const ticket=version;feed=null;connection=null;
+  searchStops();render();set('feedstatus','Reading schedule archive…');
+  try{const result=await TGFeed.feedOpen(f);if(ticket!==version)return;feed=result;
+   set('feedstatus',f.name+' · '+feed.groupCount+' stops/stations · '+feed.tripCount+' trips'+(feed.range[0]?' · calendar '+feed.range.join(' to '):'')+(feed.frequencyCount?' · frequency-only trips excluded':''));
+   searchStops();
+  }catch(e){if(ticket===version)set('feedstatus',e.message);}
+ }
+ async function query(){
+  if(!feed)return;const hub=$('station').value,day=$('date').value,start=time($('from').value);invalidate();let ticket=version;
+  connection=null;render();set('feedstatus','Looking up scheduled trips…');$('search').disabled=true;
+  await new Promise(resolve=>setTimeout(resolve,35));
+  try{
+   const next=await feed.at(hub,day,start);if(ticket!==version)return;picks=next;
+   const fi=empty('feeder','Select feeder'), out=empty('connector','Select connector');
+   for(const [i,t] of picks.feeder.entries())opt(fi,i,picks.describe(t,t.ar));
+   for(const [i,t] of picks.outbound.entries())if(t.de<start+7200&&picks.targets(t).length)opt(out,i,picks.describe(t,t.de));
+   $('suggest').disabled=!picks.feeder.length||out.options.length<2;
+   set('feedstatus',picks.feeder.length+' feeder candidates. Select two trips and a downstream stop. Final stops with no onward stops are excluded as connectors.');
+  }catch(e){if(ticket===version)set('feedstatus',e.message);}
+  finally{if(ticket===version)$('search').disabled=!feed;}
+ }
+ const choice=(id,list)=>$(id).value===''?null:list[Number($(id).value)];
+ function targets(){
+  const s=empty('dest','Select downstream stop');const out=picks&&choice('connector',picks.outbound);
+  if(out)for(const id of picks.targets(out))opt(s,id,picks.hubLabel(id));
+  toggleApply();
+ }
+ function toggleApply(){$('apply').disabled=!(picks&&$('feeder').value!==''&&$('connector').value!==''&&$('dest').value);}
+ const rawClock=t=>[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,'0')).join(':');
+ function suggest(){
+  if(!picks)return;
+  for(const entry of $('connector').options){
+   if(entry.value==='')continue;
+   const out=picks.outbound[Number(entry.value)];
+   const incoming=picks.feeder.findLast(x=>x.id!==out.id&&x.ar<=out.de&&x.ar>=out.de-1200);
+   if(!incoming)continue;
+   const dest=picks.targets(out).find(d=>picks.alternatives(out,d).length);
+   if(!dest)continue;
+   $('feeder').value=String(picks.feeder.indexOf(incoming));$('connector').value=entry.value;targets();
+   $('dest').value=dest;toggleApply();useTrip();return;
+  }
+  set('feedstatus','No trip pair with a known fallback in this window. Try another time or choose trips manually.');
+ }
+ function useTrip(){
+  const fr=picks&&choice('feeder',picks.feeder),co=picks&&choice('connector',picks.outbound),dest=$('dest').value;
+  if(!fr||!co||!dest)return;
+  if(fr.id===co.id){set('feedstatus','Choose different trips for the feeder and connection.');return;}
+  if(Math.abs(fr.ar-co.de)>3600){set('feedstatus','Choose a feeder and connector within 60 minutes of each other for this replay.');return;}
+  const alternatives=picks.alternatives(co,dest);
+  $('arrival').value=rawClock(fr.ar);$('dep').value=rawClock(co.de);$('later').value=alternatives.slice(0,12).map(rawClock).join(', ');
+  connection={hub:$('station').selectedOptions[0].textContent,date:$('date').value};
+  forecastOrigin='';
+  set('source','Imported schedule · '+connection.hub+' · '+connection.date+' · destination '+picks.hubLabel(dest)+'. Delays and counts are scenario inputs.');
+  set('feedstatus',alternatives.length?alternatives.length+' verified same-route downstream fallback departures in the query window.':'No verified fallback in the query window. The tool will not claim savings for an unserved transfer.');
+  render();
+ }
+ function modelStatus(){
+  if(!trained)return;
+  const {m,label}=trained,x=$('upstream').valueAsNumber, age=$('age').valueAsNumber;
+  const inRange=Number.isFinite(x)&&x>=m.min&&x<=m.max;
+  const eligible=m.mae+1e-8<m.baseline&&inRange&&Number.isFinite(age)&&age<=5;
+  $('predict').disabled=!eligible;
+  const score=m.mae.toFixed(2)+' min model MAE vs '+m.baseline.toFixed(2)+' min unchanged-delay baseline ('+m.test+' held-out rows).';
+  set('model',label+': '+score+' '+(!inRange?'Current value is outside the training range.':eligible?'Estimated final delay: '+m.predict(x).toFixed(1)+' min.':'Use the manual estimate; model was not eligible.'));
+ }
+ function train(rows,label){try{trained={m:fitETA(rows),label};modelStatus();}catch(e){trained=null;$('predict').disabled=true;set('model',e.message);}}
+ async function readHistory(){
+  const file=$('history').files[0];if(!file)return;
+  try{
+   if(file.size>2e6)throw Error('CSV exceeds 2 MB.');
+   const rows=[], header=TGFeed.csv(await file.text(),(r,h)=>{
+    const x=r[h.indexOf('upstream_delay_min')],y=r[h.indexOf('arrival_delay_min')];
+    if(!x?.trim()||!y?.trim()||![x,y].every(v=>Number.isFinite(Number(v))))throw Error('Each row needs two numeric delays and the expected headers.');
+    if(rows.length>=10000)throw Error('Please use at most 10,000 rows.');rows.push([Number(x),Number(y)]);
+   });
+   if(!header.includes('upstream_delay_min')||!header.includes('arrival_delay_min'))throw Error('CSV headers: upstream_delay_min,arrival_delay_min');
+   train(rows,'Uploaded history');
+  }catch(e){trained=null;$('predict').disabled=true;set('model',e.message);}
+ }
+ for(const id of ['demo','custom','import'])$(id).onclick=()=>select(id);
+ $('reset').onclick=reset;$('longer').onclick=()=>{$('walk').value=4;render()};$('stale').onclick=()=>{$('age').value=10;render()};
+ for(const id of [...schedule,...nums])$(id).oninput=()=>{if(id==='delay')forecastOrigin='';render();};
+ $('feed').onchange=loadFeed;$('q').oninput=()=>{invalidate();searchStops()};
+ for(const id of ['station','date','from'])$(id).onchange=()=>{invalidate();$('search').disabled=!feed;};
+ $('search').onclick=query;$('feeder').onchange=toggleApply;$('connector').onchange=targets;$('dest').onchange=toggleApply;$('apply').onclick=useTrip;$('suggest').onclick=suggest;
+ $('sample').onclick=()=>train(Array.from({length:32},(_,i)=>{const x=(i*7)%17;return [x,1+x*.65+((i%3)-1)*.4];}),'Synthetic sample');
+ $('history').onchange=readHistory;$('upstream').oninput=modelStatus;$('predict').onclick=()=>{
+  if($('predict').disabled||!trained)return;
+  const value=trained.m.predict($('upstream').valueAsNumber);
+  if(!Number.isFinite(value)||value< -60||value>360){set('model','Estimate outside the scenario limits.');return;}
+  $('delay').value=value.toFixed(1);forecastOrigin=trained.label+' model';render();
+ };
+ select('demo');
+})();
+
+</script></body></html>

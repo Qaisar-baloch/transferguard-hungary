@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TransferGuard Hungary · WFEO Challenge 3</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1524;--panel:#132337;--text:#f4f8fc;--muted:#c0ccda;--line:#42536a;--accent:#65e8c9;--warn:#ffd78b}
+*{box-sizing:border-box}[hidden]{display:none!important}body{background:radial-gradient(ellipse at top,#193c4e,var(--bg) 42%);color:var(--text);font:16px/1.5 system-ui,sans-serif;margin:0}main{max-width:1130px;width:94%;margin:auto;padding:28px 0 42px}h1{font-size:clamp(34px,7vw,72px);line-height:1.04;margin:7px 0 10px}h2,h3{margin:0 0 8px}p{margin:6px 0 12px}.lead{max-width:69ch}.tag{color:var(--accent);font-weight:750;font-size:.88rem;letter-spacing:.08em}.muted{color:var(--muted)}a{color:var(--accent)}a:hover{text-decoration:none}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px;margin-top:12px}.switch{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}.cols{display:grid;grid-template-columns:1fr 1.28fr;gap:12px}.fields,.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.three{grid-template-columns:repeat(3,minmax(0,1fr))}label{display:flex;flex-direction:column;min-width:0;font-size:.92rem}label input,label select{margin-top:5px;width:100%;min-width:0}input,select,button{background:#0d192a;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:8px;font:inherit;min-height:40px}button{cursor:pointer}button.primary,button[aria-pressed=true]{background:var(--accent);color:#082126;font-weight:750}button:disabled,select:disabled{opacity:.6;cursor:not-allowed}:focus-visible{outline:2px solid white;outline-offset:3px}input[readonly]{opacity:.75}.status{min-height:24px;color:var(--muted)}.warning{color:var(--warn)}.title{color:var(--accent);font-size:clamp(21px,4vw,36px);font-weight:800}.title.warning{color:var(--warn)}.metric{border:1px solid var(--line);border-radius:8px;padding:10px}.metric b{display:block;color:var(--accent);font-size:1.5rem}.table{width:100%;border-collapse:collapse;font-size:.9rem;margin:12px 0}th,td{text-align:left;padding:7px 4px;border-bottom:1px solid var(--line)}summary{cursor:pointer;font-weight:700}li{margin:5px 0}footer{margin-top:16px;font-size:.88rem}.block{display:block;margin:10px 0}@media(max-width:750px){.cols,.three{grid-template-columns:1fr}}@media(max-width:350px){.fields,.metrics{grid-template-columns:1fr}}
+</style>
+</head>
+<body><main>
+<header><div class="tag">WFEO CHALLENGE 3 · DISPATCH DECISION SUPPORT</div><h1>TransferGuard Hungary</h1><p class="lead muted">Compare leaving on schedule with a short hold. Use a published Hungarian timetable or load another operator’s GTFS schedule. The dispatcher stays in control.</p></header>
+<noscript><p>JavaScript is required. Open this file in a current desktop browser, not a document preview.</p></noscript>
+<section class="panel" aria-labelledby="data-heading">
+<h2 id="data-heading">1. Choose a timetable</h2>
+<div class="switch"><button id="demo" aria-pressed="true" type="button">Dunaújváros replay</button><button id="custom" aria-pressed="false" type="button">Manual timetable</button><button id="import" aria-pressed="false" type="button">Import GTFS ZIP</button></div>
+<p id="source" class="muted"></p>
+<div id="import-panel" hidden>
+<p>Download a static schedule from <a href="https://bkk.hu/bkk-partnerek/egyeb/gtfs-menetrendi-adatok-programozoknak" target="_blank" rel="noopener">BKK (Budapest)</a>, <a href="https://mvkzrt.hu/menetrend/menetrendek" target="_blank" rel="noopener">MVK (Miskolc)</a> or <a href="https://gtfs.kti.hu/public-gtfs/volanbusz_gtfs.zip" target="_blank" rel="noopener">KTI / Volánbusz</a>, then select the ZIP here. MÁV also has an <a href="https://www.mavcsoport.hu/node/17259" target="_blank" rel="noopener">official rail/bus GTFS request form</a>. Files stay on this device.</p>
+<label>GTFS archive <input id="feed" type="file" accept=".zip,application/zip"></label>
+<p id="feedstatus" class="status" role="status"></p>
+<div class="fields three">
+<label>Find stop by name or ID <input id="q" placeholder="e.g. Astoria or Búza tér"></label>
+<label>Stop or grouped station <select id="station"></select></label>
+<label>GTFS service date <input id="date" type="date"></label>
+<label>Search from (local time) <input id="from" value="20:00" placeholder="HH:MM"></label>
+</div>
+<button id="search" class="block" type="button" disabled>Find scheduled trips</button>
+<div class="fields three">
+<label>Feeder arrival <select id="feeder"></select></label>
+<label>Connecting departure <select id="connector"></select></label>
+<label>Riders’ downstream stop <select id="dest"></select></label>
+</div>
+<button id="suggest" class="block" type="button" disabled>Choose an example connection</button>
+<button id="apply" class="block primary" type="button" disabled>Use selected connection</button>
+<small>Feeder window: two hours from search time. Connecting and fallback trips: up to six hours. Select a service date covered by the feed; after-midnight times may belong to the previous service date (for example 24:30).</small>
+</div>
+</section>
+<div class="cols">
+<section class="panel">
+<h2>2. Set scenario inputs</h2>
+<div id="presetbar" class="switch"><button id="reset" type="button">Reset replay</button><button id="longer" type="button">Longer walk</button><button id="stale" type="button">Stale estimate</button></div>
+<div class="fields">
+<label>Scheduled feeder arrival <input id="arrival"></label>
+<label>Scheduled connector departure <input id="dep"></label>
+<label>Later departures, same destination <input id="later" placeholder="22:59, 23:19"></label>
+<label>Delay estimate (minutes) <input id="delay" type="number" min="-60" max="360" step="any"></label>
+<label>Transfer walk (minutes) <input id="walk" type="number" min="0" max="60" step="any"></label>
+<label>Boarding buffer (minutes) <input id="buffer" type="number" min="0" max="20" step="any"></label>
+<label>Transferring riders <input id="riders" type="number" min="0" max="1500" step="1"></label>
+<label>Through riders <input id="aboard" type="number" min="0" max="1500" step="1"></label>
+<label>Maximum hold (whole minutes) <input id="cap" type="number" min="0" max="30" step="1"></label>
+<label>Estimate age (minutes) <input id="age" type="number" min="0" max="720" step="any"></label>
+</div>
+<p class="muted">Delays, walking times, hold caps and rider counts are assumptions unless supplied and validated by an operator. For times after midnight use hours above 23, e.g. 24:15.</p>
+</section>
+<section class="panel" aria-labelledby="out-heading">
+<h2 id="out-heading">3. Review the decision</h2><div id="output" aria-live="polite">
+<div id="rec" class="title"></div><p id="reason"></p><p id="timeline" class="muted"></p>
+<div class="metrics"><div class="metric"><b id="saved">—</b>Passenger-minutes saved</div><div class="metric"><b id="rescued">—</b>Missed transfers avoided</div></div>
+<table class="table"><thead><tr><th>Decision</th><th>Missed transfers</th><th>Passenger-minutes</th></tr></thead><tbody id="comparison"></tbody></table>
+<h3>What if conditions change?</h3>
+<ul id="stress"></ul>
+<small>All results are relative to the published connector departure. Through riders accrue hold time; transferring riders accrue time until the modeled departure. No emissions or operational savings are claimed.</small>
+</div>
+</section>
+</div>
+<details class="panel" id="eta"><summary>Optional local ETA model</summary>
+<p>Fit a small linear regression on chronological pairs of upstream delay and final delay for one comparable route and direction. The last quarter is held out and compared with keeping the upstream delay unchanged. No historical records are fetched. The sample below is synthetic and for demonstration only.</p>
+<label>Delay-history CSV (columns: upstream_delay_min, arrival_delay_min) <input id="history" type="file" accept=".csv,text/csv"></label>
+<label>Current upstream delay (minutes) <input id="upstream" type="number" step="any" value="8"></label>
+<div class="switch"><button id="sample" type="button">Train on synthetic sample</button><button id="predict" type="button" disabled>Apply estimate to scenario</button></div>
+<p id="model" class="status" role="status"></p>
+<small>Disabled if the model fails to beat the baseline, the input falls outside the training range or the estimate is stale. The validation does not establish operational accuracy.</small>
+</details>
+<details class="panel"><summary>Coverage, safeguards and data attribution</summary>
+<ul><li>The built-in replay uses the published MÁV workday timetable: <a href="__MAV0__">route 18 at 22:30</a>, <a href="__MAV1__">route 40 at 22:39</a> and <a href="__MAV2__">route 40 at 22:59</a>. The events and results shown are modeled.</li>
+<li>Imported data are one feed at a time. GTFS parent stations are grouped when provided. Without a common station ID, use a verified manual transfer instead of assuming nearby stops are interchangeable.</li>
+<li>Frequency-based service, live data, cross-feed matching, last-minute cancellations and downstream delay propagation are not implemented. A later departure must serve the selected downstream stop on the same route and compatible direction.</li>
+<li>Never dispatch a hold automatically from this prototype. Confirm passenger needs, schedule constraints and boarding/accessibility arrangements with the operator.</li></ul></details>
+<footer class="muted">Software-only prototype · Browser-local · No API key, location tracking or passenger identities.</footer>
+</main><script>
+__APP__
+</script></body></html>

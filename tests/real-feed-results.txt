@@ -1,0 +1,94 @@
+Read-only checks on downloaded provider feeds. Results are timetable matches, not field measurements.
+
+MVK
+{
+  "date": "2026-12-11",
+  "groups": 583,
+  "trips": 7919,
+  "range": [
+    "20261211",
+    "20270113"
+  ],
+  "station": "Búza tér",
+  "stationId": "638674",
+  "arrivals": 16,
+  "departures": 35,
+  "example": {
+    "feeder": "18:19 · 28",
+    "connector": "18:20 · 20",
+    "dest": "Szeles utca",
+    "fallbacks": [
+      "18:35",
+      "18:50",
+      "19:10",
+      "19:30",
+      "19:55",
+      "20:17",
+      "20:39",
+      "21:09",
+      "21:29"
+    ]
+  }
+}
+
+BKK
+{
+  "date": "2026-12-11",
+  "groups": 5718,
+  "trips": 309273,
+  "range": [
+    "20261210",
+    "20270201"
+  ],
+  "station": "Astoria M",
+  "stationId": "F01012",
+  "arrivals": 49,
+  "departures": 81,
+  "example": {
+    "feeder": "20:01 · 49 → Kelenföld vasútállomás M",
+    "connector": "20:01 · 72 → Orczy tér",
+    "dest": "Kálvin tér M",
+    "fallbacks": [
+      "20:11",
+      "20:21",
+      "20:31",
+      "20:40",
+      "20:50",
+      "21:01",
+      "21:11",
+      "21:21",
+      "21:31",
+      "21:41",
+      "22:00",
+      "22:19",
+      "22:39",
+      "22:58",
+      "23:20",
+      "23:37"
+    ]
+  }
+}
+
+VOLAN
+{
+  "date": "2026-12-11",
+  "groups": 20700,
+  "trips": 146135,
+  "range": [
+    "20261210",
+    "20270311"
+  ],
+  "station": "Kecskemét, autóbusz-állomás",
+  "stationId": "hkir_325727",
+  "arrivals": 64,
+  "departures": 119,
+  "example": {
+    "feeder": "16:00 · 5237 → Kunbaracs- Kerekegyháza- Kecskemét",
+    "connector": "16:00 · 5205 → Kecskemét-Szentkirály",
+    "dest": "Kecskemét, aluljáró",
+    "fallbacks": [
+      "16:45"
+    ]
+  }
+}
+

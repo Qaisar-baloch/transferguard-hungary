@@ -1,0 +1,7 @@
+__pycache__/
+node_modules/
+.env
+feeds/
+downloads/
+*.zip
+!examples/synthetic-gtfs.zip
